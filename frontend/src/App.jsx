@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, RotateCw } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Info } from "lucide-react";
 import AlertBanner from "./components/AlertBanner.jsx";
 import DashboardSkeleton from "./components/DashboardSkeleton.jsx";
 import FogToggle from "./components/FogToggle.jsx";
@@ -7,9 +7,19 @@ import Header from "./components/Header.jsx";
 import ProfileModal from "./components/ProfileModal.jsx";
 import RecommendationCard from "./components/RecommendationCard.jsx";
 import ThermalGrid from "./components/ThermalGrid.jsx";
-import { isApiConfigured, loadForecast, saveProfileRemote } from "./lib/api.js";
+import {
+  fetchProfileRemote,
+  isApiConfigured,
+  loadForecast,
+  runSimulation,
+  saveProfileRemote,
+} from "./lib/api.js";
 import { formatForecastDate } from "./lib/format.js";
-import { getOrCreateUserId, loadOrDefaultProfile, saveProfileLocal } from "./lib/storage.js";
+import {
+  getOrCreateHouseholdId,
+  loadOrDefaultProfile,
+  saveProfileLocal,
+} from "./lib/storage.js";
 
 const API_CONFIGURED = isApiConfigured();
 
@@ -19,42 +29,78 @@ export default function App() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [simulateFog, setSimulateFog] = useState(false);
-  const [useMock, setUseMock] = useState(!API_CONFIGURED);
-  const [retryKey, setRetryKey] = useState(0);
   const [forecast, setForecast] = useState(null);
   const [loading, setLoading] = useState(true);
   const [source, setSource] = useState(API_CONFIGURED ? "live" : "mock");
-  const [apiError, setApiError] = useState(null);
+  const [notice, setNotice] = useState("");
+  const initialHydrationRef = useRef(false);
+  const latestInletTempRef = useRef(null);
 
+  // Hydrate saved household profile from GET /profile/{householdId} on mount
+  useEffect(() => {
+    if (!API_CONFIGURED || initialHydrationRef.current) return undefined;
+    initialHydrationRef.current = true;
+    let cancelled = false;
+
+    const householdId = getOrCreateHouseholdId();
+    fetchProfileRemote(householdId).then((result) => {
+      if (cancelled) return;
+      if (result.profile) {
+        saveProfileLocal(result.profile);
+        setProfile(result.profile);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Load initial/profile-updated forecast via GET /forecast/{householdId}
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    setApiError(null);
+    setSimulateFog(false);
 
     const started = performance.now();
-    loadForecast(profile, simulateFog, { forceMock: useMock }).then(async (result) => {
+    loadForecast(profile).then(async (result) => {
       if (cancelled) return;
       const elapsed = performance.now() - started;
       if (elapsed < 300) {
         await new Promise((resolve) => setTimeout(resolve, 300 - elapsed));
       }
       if (cancelled) return;
-
-      if (result.error) {
-        setForecast(null);
-        setApiError(result.error);
-      } else {
-        setForecast(result.forecast);
-        setApiError(null);
-      }
+      setForecast(result.forecast);
+      latestInletTempRef.current = result.forecast?.incoming_tap_temp_c ?? null;
       setSource(result.source);
+      setNotice(result.notice || "");
       setLoading(false);
     });
 
     return () => {
       cancelled = true;
     };
-  }, [profile, simulateFog, useMock, retryKey]);
+  }, [profile]);
+
+  // Trigger POST /simulate whenever the user toggles Clear Morning / Foggy Morning
+  async function handleToggleFog(nextFog) {
+    if (nextFog === simulateFog || loading) return;
+    setSimulateFog(nextFog);
+    setLoading(true);
+
+    const started = performance.now();
+    const result = await runSimulation(profile, nextFog, latestInletTempRef.current);
+    const elapsed = performance.now() - started;
+    if (elapsed < 300) {
+      await new Promise((resolve) => setTimeout(resolve, 300 - elapsed));
+    }
+
+    setForecast(result.forecast);
+    latestInletTempRef.current = result.forecast?.incoming_tap_temp_c ?? null;
+    setSource(result.source);
+    setNotice(result.notice || "");
+    setLoading(false);
+  }
 
   useEffect(() => {
     const city = forecast?.city || profile?.city;
@@ -66,40 +112,42 @@ export default function App() {
     setProfileOpen(false);
   }, []);
 
+  // Save profile via PUT /profile/{householdId}
   async function handleSave(fields) {
     const next = {
       ...fields,
-      user_id: profile?.user_id || getOrCreateUserId(),
+      householdId: profile?.householdId || getOrCreateHouseholdId(),
     };
     setSaving(true);
     setSaveError("");
     try {
-      const result = await saveProfileRemote(next, { forceMock: useMock });
-      if (result.data?.user_id) next.user_id = result.data.user_id;
-      saveProfileLocal(next);
-      setProfile(next);
+      const result = await saveProfileRemote(next);
+      const saved = result.profile || next;
+      saveProfileLocal(saved);
+      setProfile(saved);
       setProfileOpen(false);
+      setNotice(result.mock ? "" : "Profile synced with AWS.");
     } catch (err) {
-      setSaveError(err?.message || "Could not save profile to the AWS API. Please try again.");
+      setSaveError(err?.message || "Could not save profile to the AWS API.");
     } finally {
       setSaving(false);
     }
   }
 
+  // Optional local save fallback when the live PUT endpoint fails
   function handleSaveLocalFallback(fields) {
     const next = {
       ...fields,
-      user_id: profile?.user_id || getOrCreateUserId(),
+      householdId: profile?.householdId || getOrCreateHouseholdId(),
     };
     saveProfileLocal(next);
-    setUseMock(true);
     setProfile(next);
     setSaveError("");
     setProfileOpen(false);
+    setNotice("Profile saved on this device. Showing preview forecast.");
   }
 
   const dateLabel = formatForecastDate(forecast?.date);
-  const showSkeleton = loading && !forecast && !apiError;
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-paper font-sans text-ink">
@@ -115,51 +163,20 @@ export default function App() {
 
         <main className="mt-5 flex-1 space-y-4 sm:mt-6">
           <p className="sr-only" role="status">
-            {loading ? "Updating forecast" : apiError ? "Forecast error" : "Forecast ready"}
+            {loading ? "Updating forecast" : "Forecast ready"}
           </p>
 
-          {apiError ? (
-            <section
-              role="alert"
-              className="border border-line border-l-[3px] border-l-cold bg-white px-4 py-4 sm:px-5"
+          {notice ? (
+            <div
+              role="status"
+              className="flex items-start gap-2.5 border border-line bg-white px-3.5 py-2.5 text-xs leading-5 text-muted"
             >
-              <div className="flex items-start gap-3">
-                <AlertCircle
-                  size={16}
-                  strokeWidth={1.75}
-                  className="mt-0.5 shrink-0 text-cold"
-                  aria-hidden="true"
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-ink">Could not load live forecast</p>
-                  <p className="mt-1 text-xs leading-5 text-muted">{apiError.message}</p>
-                  <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setRetryKey((count) => count + 1)}
-                      disabled={loading}
-                      className="inline-flex items-center gap-1.5 bg-ink px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-ink/90 disabled:opacity-60"
-                    >
-                      <RotateCw size={12} strokeWidth={2} aria-hidden="true" />
-                      <span>Retry</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setApiError(null);
-                        setUseMock(true);
-                      }}
-                      className="border border-line bg-white px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-wash"
-                    >
-                      Use Preview Mode
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </section>
+              <Info size={14} strokeWidth={1.75} className="mt-0.5 shrink-0 text-cold" aria-hidden="true" />
+              <span>{notice}</span>
+            </div>
           ) : null}
 
-          {showSkeleton ? <DashboardSkeleton /> : null}
+          {!forecast ? <DashboardSkeleton /> : null}
 
           {forecast ? (
             <div className="space-y-4">
@@ -174,7 +191,7 @@ export default function App() {
                   loading={loading}
                 />
               </div>
-              <FogToggle simulateFog={simulateFog} disabled={loading} onChange={setSimulateFog} />
+              <FogToggle simulateFog={simulateFog} disabled={loading} onChange={handleToggleFog} />
               <div
                 key={`grid-${forecast.weather_mode}-${forecast.predicted_solar_tank_temp_c}`}
                 className="forecast-swap"
@@ -182,33 +199,17 @@ export default function App() {
                 <ThermalGrid forecast={forecast} />
               </div>
             </div>
-          ) : !showSkeleton && apiError ? (
-            <FogToggle simulateFog={simulateFog} disabled={loading} onChange={setSimulateFog} />
           ) : null}
         </main>
 
         <footer className="mt-8 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-line pt-4 text-xs text-muted">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="inline-flex items-center gap-2">
-              <span
-                className={`h-1.5 w-1.5 shrink-0 ${source === "live" && !apiError ? "bg-heat" : "bg-muted/60"}`}
-                aria-hidden="true"
-              />
-              {source === "live" && !useMock ? "Live AWS API" : "Preview Mode (Mock Data)"}
-            </span>
-            {API_CONFIGURED ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setApiError(null);
-                  setUseMock((prev) => !prev);
-                }}
-                className="underline decoration-line underline-offset-2 transition-colors hover:text-ink"
-              >
-                {useMock ? "Switch to Live API" : "Switch to Preview Mode"}
-              </button>
-            ) : null}
-          </div>
+          <span className="inline-flex items-center gap-2">
+            <span
+              className={`h-1.5 w-1.5 shrink-0 ${source === "live" ? "bg-heat" : "bg-muted/60"}`}
+              aria-hidden="true"
+            />
+            {source === "live" ? "Live AWS API" : "Preview Mode (Mock Data)"}
+          </span>
           <span className="tabular-nums">
             {profile.solar_tank_liters} L tank · {profile.geyser_kw} kW geyser · Target {profile.target_temp_c}°C
           </span>
@@ -221,7 +222,6 @@ export default function App() {
         saving={saving}
         apiError={saveError}
         apiConfigured={API_CONFIGURED}
-        usingMock={useMock}
         onClose={handleCloseProfile}
         onSave={handleSave}
         onSaveLocal={handleSaveLocalFallback}

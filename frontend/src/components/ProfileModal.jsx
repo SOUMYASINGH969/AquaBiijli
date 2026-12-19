@@ -63,7 +63,6 @@ export default function ProfileModal({
   saving,
   apiError = "",
   apiConfigured = false,
-  usingMock = true,
   onClose,
   onSave,
   onSaveLocal,
@@ -173,13 +172,13 @@ export default function ProfileModal({
           {displayError ? (
             <div className="border border-line border-l-[3px] border-l-cold bg-white px-3 py-2.5 text-sm text-ink" role="alert">
               <p>{displayError}</p>
-              {!error && apiError && apiConfigured && !usingMock && onSaveLocal ? (
+              {!error && apiError && apiConfigured && onSaveLocal ? (
                 <button
                   type="button"
                   onClick={saveLocalInstead}
                   className="mt-2 text-xs font-medium text-ink underline decoration-line underline-offset-2 hover:text-cold"
                 >
-                  Save locally and switch to Preview Mode
+                  Save locally instead
                 </button>
               ) : null}
             </div>

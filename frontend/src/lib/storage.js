@@ -1,5 +1,6 @@
 const PROFILE_KEY = "aquabiijli.profile.v1";
-const USER_ID_KEY = "aquabiijli.user_id";
+const HOUSEHOLD_ID_KEY = "aquabiijli.householdId";
+const LEGACY_USER_ID_KEY = "aquabiijli.user_id";
 
 export const DEFAULT_PROFILE = {
   city: "Patna",
@@ -11,43 +12,51 @@ export const DEFAULT_PROFILE = {
   email: "",
 };
 
-function createUserId() {
+function createHouseholdId() {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
   }
-  return `ab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  return `hh-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-export function getOrCreateUserId() {
+export function getOrCreateHouseholdId() {
   try {
-    const existing = localStorage.getItem(USER_ID_KEY);
-    if (existing && existing.trim()) return existing.trim();
-    const next = createUserId();
-    localStorage.setItem(USER_ID_KEY, next);
+    const existing =
+      localStorage.getItem(HOUSEHOLD_ID_KEY) ||
+      localStorage.getItem(LEGACY_USER_ID_KEY);
+    if (existing && existing.trim()) {
+      const id = existing.trim();
+      localStorage.setItem(HOUSEHOLD_ID_KEY, id);
+      return id;
+    }
+    const next = createHouseholdId();
+    localStorage.setItem(HOUSEHOLD_ID_KEY, next);
     return next;
   } catch {
-    return createUserId();
+    return createHouseholdId();
   }
 }
 
 function isProfile(value) {
   if (!value || typeof value !== "object") return false;
-  const tank = Number(value.solar_tank_liters);
-  const kw = Number(value.geyser_kw);
-  const target = Number(value.target_temp_c);
+  const id = value.householdId || value.user_id;
+  const tank = Number(value.solar_tank_liters ?? value.tankCapacityLitres);
+  const kw = Number(value.geyser_kw ?? value.geyserPowerKW);
+  const target = Number(value.target_temp_c ?? value.targetTempC);
+  const lat = Number(value.lat ?? value.latitude);
+  const lon = Number(value.lon ?? value.longitude);
   return (
-    typeof value.user_id === "string" &&
-    value.user_id.length > 0 &&
+    typeof id === "string" &&
+    id.trim().length > 0 &&
     typeof value.city === "string" &&
     value.city.trim().length > 0 &&
-    Number.isFinite(Number(value.lat)) &&
-    Number.isFinite(Number(value.lon)) &&
+    Number.isFinite(lat) &&
+    Number.isFinite(lon) &&
     Number.isFinite(tank) &&
     tank > 0 &&
     Number.isFinite(kw) &&
     kw > 0 &&
-    Number.isFinite(target) &&
-    typeof value.email === "string"
+    Number.isFinite(target)
   );
 }
 
@@ -57,16 +66,17 @@ export function loadProfile() {
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!isProfile(parsed)) return null;
-    localStorage.setItem(USER_ID_KEY, parsed.user_id);
+    const householdId = String(parsed.householdId || parsed.user_id).trim();
+    localStorage.setItem(HOUSEHOLD_ID_KEY, householdId);
     return {
-      user_id: parsed.user_id,
+      householdId,
       city: parsed.city.trim(),
-      lat: Number(parsed.lat),
-      lon: Number(parsed.lon),
-      solar_tank_liters: Number(parsed.solar_tank_liters),
-      geyser_kw: Number(parsed.geyser_kw),
-      target_temp_c: Number(parsed.target_temp_c),
-      email: parsed.email.trim(),
+      lat: Number(parsed.lat ?? parsed.latitude),
+      lon: Number(parsed.lon ?? parsed.longitude),
+      solar_tank_liters: Number(parsed.solar_tank_liters ?? parsed.tankCapacityLitres),
+      geyser_kw: Number(parsed.geyser_kw ?? parsed.geyserPowerKW),
+      target_temp_c: Number(parsed.target_temp_c ?? parsed.targetTempC),
+      email: typeof parsed.email === "string" ? parsed.email.trim() : "",
     };
   } catch {
     return null;
@@ -78,16 +88,27 @@ export function loadOrDefaultProfile() {
   if (stored) return stored;
   return {
     ...DEFAULT_PROFILE,
-    user_id: getOrCreateUserId(),
+    householdId: getOrCreateHouseholdId(),
   };
 }
 
 export function saveProfileLocal(profile) {
   try {
-    if (profile?.user_id) {
-      localStorage.setItem(USER_ID_KEY, profile.user_id);
-    }
-    localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+    const householdId = profile?.householdId || profile?.user_id || getOrCreateHouseholdId();
+    localStorage.setItem(HOUSEHOLD_ID_KEY, householdId);
+    localStorage.setItem(
+      PROFILE_KEY,
+      JSON.stringify({
+        householdId,
+        city: profile.city,
+        lat: Number(profile.lat),
+        lon: Number(profile.lon),
+        solar_tank_liters: Number(profile.solar_tank_liters),
+        geyser_kw: Number(profile.geyser_kw),
+        target_temp_c: Number(profile.target_temp_c),
+        email: typeof profile.email === "string" ? profile.email.trim() : "",
+      }),
+    );
   } catch {
     // Ignore storage quota or privacy-mode errors
   }
