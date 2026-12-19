@@ -1,0 +1,28 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: SolarGeyser thermal prediction service
+
+Resources:
+  SolarGeyserFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: makefile
+    Properties:
+      CodeUri: .
+      Handler: lambda_handler.handler
+      Runtime: python3.13
+      Timeout: 30
+      MemorySize: 256
+      Architectures:
+        - arm64
+      Events:
+        SolarGeyserApi:
+          Type: Api
+          Properties:
+            Path: /predict
+            Method: post
+
+Outputs:
+  SolarGeyserApiUrl:
+    Description: SolarGeyser prediction API
+    Value: !Sub "https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod/predict"
