@@ -1,0 +1,9 @@
+node_modules/
+.aws-sam/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.venv/
+__pycache__/
