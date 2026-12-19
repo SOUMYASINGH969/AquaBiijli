@@ -13,7 +13,7 @@ export default function FogToggle({ simulateFog, disabled, onChange }) {
           aria-pressed={!simulateFog}
           disabled={disabled}
           onClick={() => onChange(false)}
-          className={`flex min-h-11 items-center justify-center gap-2 px-3 py-2.5 text-sm font-medium transition-colors disabled:cursor-wait ${
+          className={`flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap px-2 py-2.5 text-[13px] font-medium transition-colors disabled:cursor-wait sm:gap-2 sm:px-3 sm:text-sm ${
             !simulateFog
               ? "bg-ink text-white"
               : "bg-white text-muted hover:bg-wash hover:text-ink"
@@ -22,7 +22,7 @@ export default function FogToggle({ simulateFog, disabled, onChange }) {
           <Sun
             size={15}
             strokeWidth={1.75}
-            className={!simulateFog ? "text-heat" : "text-muted"}
+            className={`shrink-0 ${!simulateFog ? "text-heat" : "text-muted"}`}
             aria-hidden="true"
           />
           <span>Clear Morning</span>
@@ -32,7 +32,7 @@ export default function FogToggle({ simulateFog, disabled, onChange }) {
           aria-pressed={simulateFog}
           disabled={disabled}
           onClick={() => onChange(true)}
-          className={`flex min-h-11 items-center justify-center gap-2 px-3 py-2.5 text-sm font-medium transition-colors disabled:cursor-wait ${
+          className={`flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap px-2 py-2.5 text-[13px] font-medium transition-colors disabled:cursor-wait sm:gap-2 sm:px-3 sm:text-sm ${
             simulateFog
               ? "bg-cold text-white"
               : "bg-white text-muted hover:bg-wash hover:text-ink"
@@ -41,7 +41,7 @@ export default function FogToggle({ simulateFog, disabled, onChange }) {
           <CloudFog
             size={15}
             strokeWidth={1.75}
-            className={simulateFog ? "text-white" : "text-muted"}
+            className={`shrink-0 ${simulateFog ? "text-white" : "text-muted"}`}
             aria-hidden="true"
           />
           <span>Foggy Morning</span>

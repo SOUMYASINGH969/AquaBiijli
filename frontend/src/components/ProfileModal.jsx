@@ -6,7 +6,7 @@ import { formatCoord } from "../lib/format.js";
 const MANUAL = "__manual__";
 
 const fieldClass =
-  "mt-1.5 w-full border border-line bg-white px-3 py-2.5 text-sm text-ink outline-none focus:border-heat";
+  "mt-1.5 w-full border border-line bg-white px-3 py-2.5 text-base text-ink outline-none focus:border-heat sm:text-sm";
 
 function toForm(profile) {
   const preset = profile ? findCity(profile.city) : findCity("Patna");
@@ -57,7 +57,17 @@ function validate(form) {
   };
 }
 
-export default function ProfileModal({ open, profile, saving, onClose, onSave }) {
+export default function ProfileModal({
+  open,
+  profile,
+  saving,
+  apiError = "",
+  apiConfigured = false,
+  usingMock = true,
+  onClose,
+  onSave,
+  onSaveLocal,
+}) {
   const titleId = useId();
   const cityRef = useRef(null);
   const [form, setForm] = useState(() => toForm(profile));
@@ -113,6 +123,18 @@ export default function ProfileModal({ open, profile, saving, onClose, onSave })
     onSave(result.profile);
   }
 
+  function saveLocalInstead() {
+    const result = validate(form);
+    if (result.error) {
+      setError(result.error);
+      return;
+    }
+    setError("");
+    onSaveLocal?.(result.profile);
+  }
+
+  const displayError = error || apiError;
+
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center sm:items-center sm:p-6">
       <button
@@ -148,10 +170,19 @@ export default function ProfileModal({ open, profile, saving, onClose, onSave })
         </div>
 
         <div className="space-y-4 overflow-y-auto px-5 py-4">
-          {error ? (
-            <p className="border border-line border-l-[3px] border-l-heat px-3 py-2 text-sm text-ink" role="alert">
-              {error}
-            </p>
+          {displayError ? (
+            <div className="border border-line border-l-[3px] border-l-cold bg-white px-3 py-2.5 text-sm text-ink" role="alert">
+              <p>{displayError}</p>
+              {!error && apiError && apiConfigured && !usingMock && onSaveLocal ? (
+                <button
+                  type="button"
+                  onClick={saveLocalInstead}
+                  className="mt-2 text-xs font-medium text-ink underline decoration-line underline-offset-2 hover:text-cold"
+                >
+                  Save locally and switch to Preview Mode
+                </button>
+              ) : null}
+            </div>
           ) : null}
 
           <label className="block text-sm text-ink">
@@ -214,7 +245,7 @@ export default function ProfileModal({ open, profile, saving, onClose, onSave })
               Solar Tank Size
               <span className="mt-1.5 flex items-center border border-line focus-within:border-heat">
                 <input
-                  className="w-full bg-white px-3 py-2.5 text-sm tabular-nums outline-none"
+                  className="w-full min-w-0 bg-white px-3 py-2.5 text-base tabular-nums outline-none sm:text-sm"
                   inputMode="decimal"
                   value={form.solar_tank_liters}
                   onChange={(event) => update({ solar_tank_liters: event.target.value })}
@@ -226,7 +257,7 @@ export default function ProfileModal({ open, profile, saving, onClose, onSave })
               Geyser Rating
               <span className="mt-1.5 flex items-center border border-line focus-within:border-heat">
                 <input
-                  className="w-full bg-white px-3 py-2.5 text-sm tabular-nums outline-none"
+                  className="w-full min-w-0 bg-white px-3 py-2.5 text-base tabular-nums outline-none sm:text-sm"
                   inputMode="decimal"
                   value={form.geyser_kw}
                   onChange={(event) => update({ geyser_kw: event.target.value })}
@@ -240,7 +271,7 @@ export default function ProfileModal({ open, profile, saving, onClose, onSave })
             Target Temp
             <span className="mt-1.5 flex items-center border border-line focus-within:border-heat">
               <input
-                className="w-full bg-white px-3 py-2.5 text-sm tabular-nums outline-none"
+                className="w-full min-w-0 bg-white px-3 py-2.5 text-base tabular-nums outline-none sm:text-sm"
                 inputMode="decimal"
                 value={form.target_temp_c}
                 onChange={(event) => update({ target_temp_c: event.target.value })}
@@ -263,7 +294,7 @@ export default function ProfileModal({ open, profile, saving, onClose, onSave })
           </label>
         </div>
 
-        <div className="flex items-center justify-end gap-3 border-t border-line px-5 py-4">
+        <div className="flex items-center justify-end gap-3 border-t border-line px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4">
           <button
             type="button"
             onClick={onClose}

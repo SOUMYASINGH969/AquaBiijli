@@ -20,7 +20,7 @@ export default function Header({ city, dateLabel, onEdit }) {
       <button
         type="button"
         onClick={onEdit}
-        className="inline-flex shrink-0 items-center gap-2 border border-line bg-white px-3 py-2 text-sm font-medium text-ink transition-colors hover:bg-wash focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-heat"
+        className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border border-line bg-white px-2.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-wash focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-heat sm:gap-2 sm:px-3 sm:text-sm"
       >
         <SlidersHorizontal size={14} strokeWidth={1.75} className="text-muted" aria-hidden="true" />
         <span>Tank Profile</span>

@@ -32,27 +32,32 @@ export default function RecommendationCard({ forecast, targetTemp, loading }) {
           </div>
         ) : null}
       </div>
-      <div className={`px-5 pb-6 pt-5 transition-opacity duration-200 sm:px-6 sm:pb-7 ${loading ? "opacity-55" : ""}`}>
-        <div className="flex items-center justify-between gap-3">
+      <div className={`px-4 pb-5 pt-4 transition-opacity duration-200 sm:px-6 sm:pb-7 sm:pt-5 ${loading ? "opacity-55" : ""}`}>
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
           <h2 className="text-xs font-medium uppercase tracking-[0.06em] text-muted">Morning recommendation</h2>
           <StatusLabel ready={ready} />
         </div>
 
         <div className="mt-5 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="text-[56px] font-semibold leading-none tracking-tight tabular-nums text-ink sm:text-[72px]">
+          <div className="min-w-0">
+            <p className="text-[52px] font-semibold leading-none tracking-tight tabular-nums text-ink sm:text-[72px]">
               {minutesLabel}
-              <span className="ml-2 align-baseline text-xl font-medium text-muted sm:text-2xl">min</span>
+              <span className="ml-2 align-baseline text-lg font-medium text-muted sm:text-2xl">min</span>
             </p>
-            <p className="mt-3 flex items-center gap-2 text-lg font-medium tracking-tight tabular-nums text-ink sm:text-xl">
-              <Clock size={16} strokeWidth={1.75} className={fog ? "text-cold" : "text-heat"} aria-hidden="true" />
+            <p className="mt-3 flex items-start gap-2 text-base font-medium leading-snug tracking-tight tabular-nums text-ink sm:items-center sm:text-xl">
+              <Clock
+                size={16}
+                strokeWidth={1.75}
+                className={`mt-0.5 shrink-0 sm:mt-0 ${fog ? "text-cold" : "text-heat"}`}
+                aria-hidden="true"
+              />
               <span>
                 {hasMinutes ? `Turn on at ${time} for ${minutesLabel} min` : `Turn on at ${time} (geyser off)`}
               </span>
             </p>
           </div>
 
-          <div className="flex gap-5 border-t border-line pt-3 text-xs text-muted tabular-nums sm:flex-col sm:items-end sm:gap-1 sm:border-t-0 sm:pt-0 sm:text-right">
+          <div className="flex flex-wrap gap-x-5 gap-y-1 border-t border-line pt-3 text-xs text-muted tabular-nums sm:flex-col sm:items-end sm:gap-1 sm:border-t-0 sm:pt-0 sm:text-right">
             <p>
               Target: <span className="font-medium text-ink">{targetLabel}</span>
             </p>
