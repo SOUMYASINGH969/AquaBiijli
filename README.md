@@ -49,5 +49,5 @@ During North Indian winters, foggy and cloudy mornings cause rooftop solar water
 ```text
 AquaBiijli/
 ├── backend/lambda/          # Python thermal engine, Open-Meteo client, SAM template & unit tests
-├── frontend/                # React + Vite mobile-first dashboard (AWS Amplify)
+├── frontend/                # React + Vite  dashboard (AWS Amplify)
 └── docs/                    # API contract, architecture diagram & demo script
