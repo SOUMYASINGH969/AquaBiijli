@@ -1,0 +1,198 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  SolarGeyser Backend Infrastructure (Winter Hacks 2026)
+  DynamoDB tables, Node.js 24.x Lambda handlers, and API Gateway HTTP API.
+
+Parameters:
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues:
+      - dev
+      - staging
+      - prod
+    Description: Deployment environment name.
+  FrontendOrigin:
+    Type: String
+    Default: '*'
+    Description: Allowed CORS origin for the frontend application.
+  SenderEmail:
+    Type: String
+    Default: 'noreply@solargeyser.example.com'
+    Description: Verified AWS SES sender email address for household notifications.
+
+Globals:
+  Function:
+    Runtime: nodejs24.x
+    Architectures:
+      - x86_64
+    Timeout: 15
+    MemorySize: 256
+    Environment:
+      Variables:
+        ENVIRONMENT: !Ref Environment
+        HOUSEHOLD_PROFILES_TABLE: !Ref HouseholdProfilesTable
+        SAVINGS_LOGS_TABLE: !Ref SavingsLogsTable
+        FRONTEND_ORIGIN: !Ref FrontendOrigin
+
+Resources:
+  HouseholdProfilesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: HouseholdProfiles
+      BillingMode: PAY_PER_REQUEST
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      AttributeDefinitions:
+        - AttributeName: householdId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: householdId
+          KeyType: HASH
+
+  SavingsLogsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: SavingsLogs
+      BillingMode: PAY_PER_REQUEST
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      AttributeDefinitions:
+        - AttributeName: householdId
+          AttributeType: S
+        - AttributeName: logTimestamp
+          AttributeType: S
+      KeySchema:
+        - AttributeName: householdId
+          KeyType: HASH
+        - AttributeName: logTimestamp
+          KeyType: RANGE
+
+  SolarGeyserHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: $default
+      CorsConfiguration:
+        AllowOrigins:
+          - !Ref FrontendOrigin
+        AllowMethods:
+          - GET
+          - PUT
+          - POST
+          - OPTIONS
+        AllowHeaders:
+          - Content-Type
+          - Authorization
+
+  ProfileFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: functions/profile/index.handler
+      Description: Handles GET and PUT /profile/{householdId}
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref HouseholdProfilesTable
+      Events:
+        GetProfile:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SolarGeyserHttpApi
+            Path: /profile/{householdId}
+            Method: GET
+        PutProfile:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SolarGeyserHttpApi
+            Path: /profile/{householdId}
+            Method: PUT
+
+  ForecastFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: functions/forecast/index.handler
+      Description: Handles GET /forecast/{householdId}
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref HouseholdProfilesTable
+      Events:
+        GetForecast:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SolarGeyserHttpApi
+            Path: /forecast/{householdId}
+            Method: GET
+
+  SimulateFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: functions/simulate/index.handler
+      Description: Handles POST /simulate
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref HouseholdProfilesTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref SavingsLogsTable
+      Events:
+        PostSimulate:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SolarGeyserHttpApi
+            Path: /simulate
+            Method: POST
+
+  NotificationFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: functions/notifications/index.handler
+      Description: Scheduled evening (9 PM IST) and morning (6 AM IST) solar geyser notifications
+      Environment:
+        Variables:
+          SES_SENDER_EMAIL: !Ref SenderEmail
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref HouseholdProfilesTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref SavingsLogsTable
+        - Statement:
+            - Sid: AllowSesIndividualEmail
+              Effect: Allow
+              Action:
+                - ses:SendEmail
+                - ses:SendRawEmail
+              Resource: '*'
+            - Sid: AllowDirectSmsPublish
+              Effect: Allow
+              Action:
+                - sns:Publish
+              Resource: '*'
+      Events:
+        EveningNotification:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: 'cron(0 21 * * ? *)'
+            ScheduleExpressionTimezone: Asia/Kolkata
+            Description: Daily 9:00 PM IST evening solar forecast notification
+            Input: '{"scheduleType":"evening"}'
+        MorningNotification:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: 'cron(0 6 * * ? *)'
+            ScheduleExpressionTimezone: Asia/Kolkata
+            Description: Daily 6:00 AM IST morning solar status notification
+            Input: '{"scheduleType":"morning"}'
+
+Outputs:
+  ApiBaseUrl:
+    Description: Base URL for the SolarGeyser HTTP API
+    Value: !Sub 'https://${SolarGeyserHttpApi}.execute-api.${AWS::Region}.amazonaws.com'
+  HouseholdProfilesTableName:
+    Description: DynamoDB table name for household profiles
+    Value: !Ref HouseholdProfilesTable
+  SavingsLogsTableName:
+    Description: DynamoDB table name for savings logs
+    Value: !Ref SavingsLogsTable
