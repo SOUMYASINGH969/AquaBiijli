@@ -40,7 +40,7 @@ During North Indian winters, foggy and cloudy mornings cause rooftop solar water
 ---
 
 ## 🔗 Live Demo & Video
-* **Live App (AWS Amplify):** `[Coming Soon — Add Amplify URL]`
+* **Live App (AWS Amplify):** `[https://aquabiijli.amplify.app/]`
 * **Demo Video (< 3 mins):** `[Coming Soon — Add YouTube/Loom Link]`
 
 ---
