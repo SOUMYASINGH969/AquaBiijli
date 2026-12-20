@@ -1,18 +1,9 @@
-# Python generated files
-__pycache__/
-*.py[cod]
-*.pyo
-
-# Virtual environments
-.venv/
-venv/
-
-# AWS SAM build files
+node_modules/
 .aws-sam/
-
-# Secrets
 .env
 .env.*
-
-# macOS
-.DS_Store
+!.env.example
+*.pem
+*.key
+.venv/
+__pycache__/
